@@ -33,7 +33,10 @@ defmodule Reacher.MixProject do
 
   # Run "mix help deps" to learn about dependencies.
   defp deps do
-    []
+    [
+      {:ecto, "~> 3.12", only: :test},
+      {:polymorphic_embed, "~> 5.0", only: :test}
+    ]
   end
 
   defp package do
