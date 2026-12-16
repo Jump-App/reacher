@@ -16,6 +16,7 @@ defmodule Reacher.Filterer do
       Reacher.Filter.Protocol,
       Reacher.Filter.Absinthe,
       Reacher.Filter.Phoenix,
+      Reacher.Filter.Ecto,
       Reacher.Filter.CompilerTrace,
       Reacher.Filter.Source,
       Reacher.Filter.Credo

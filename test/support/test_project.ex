@@ -13,6 +13,7 @@ defmodule Reacher.TestProject do
     Reacher.Filter.Absinthe,
     Reacher.Filter.CompilerTrace,
     Reacher.Filter.Credo,
+    Reacher.Filter.Ecto,
     Reacher.Filter.Oban,
     Reacher.Filter.OTP,
     Reacher.Filter.Phoenix,
@@ -48,10 +49,20 @@ defmodule Reacher.TestProject do
     path = Path.join(System.tmp_dir!(), Atom.to_string(app))
 
     File.mkdir_p!(Path.join(path, "lib"))
+    original_paths = :code.get_path()
 
     compiler_options =
       if Keyword.get(options, :compiler_trace, false) do
         "compilers: [:reacher] ++ Mix.compilers(),"
+      else
+        ""
+      end
+
+    # Mix prunes the parent's dependency paths while compiling. Fixtures that
+    # use a real test dependency (such as Ecto) opt out.
+    prune_options =
+      if Keyword.get(options, :test_deps, false) do
+        "prune_code_paths: false,"
       else
         ""
       end
@@ -66,6 +77,7 @@ defmodule Reacher.TestProject do
           version: "0.1.0",
           elixir: "~> 1.18",
           #{compiler_options}
+          #{prune_options}
           elixirc_options: [debug_info: true, docs: true]
         ]
       end
@@ -92,6 +104,8 @@ defmodule Reacher.TestProject do
         end
       end)
     after
+      # Compiling a fixture prunes the parent project's dependency paths.
+      Code.prepend_paths(original_paths -- :code.get_path())
       File.rm_rf!(path)
     end
   end

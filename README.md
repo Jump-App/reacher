@@ -34,12 +34,13 @@ The built-in filters include:
 - OTP (`handle_call`, `handle_info`, `handle_cast`, `init`, and others)
 - Phoenix (controller actions, routing helpers, LiveView callbacks)
 - Absinthe resolvers
+- Ecto (default `changeset/2` used by `cast_assoc`/`cast_embed`/`cast_polymorphic_embed`, literal `with: {M, f, args}` callbacks, `Ecto.Type` callbacks, autogenerate MFAs)
 - Credo checks
 - Oban Pro callbacks
 - Protocol callbacks
 - Usages found via compiler traces
 
-Filters for third-party libraries (Phoenix, Absinthe, Oban Pro) only run when the library is available in the analyzed project, so projects without them skip those checks.
+Filters for third-party libraries (Phoenix, Absinthe, Ecto, Oban Pro) only run when the library is available in the analyzed project, so projects without them skip those checks.
 
 You can also write your own project-specific filters (see below).
 
