@@ -65,9 +65,9 @@ defmodule Reacher.Filter.Oban do
   end
 
   defp oban_worker?(module) do
-    functions = functions(module)
+    functions = Reacher.DebugInfo.functions(module)
 
-    Enum.any?(behaviours(module), &(&1 in @oban_worker_behaviours)) or
+    Enum.any?(Reacher.DebugInfo.behaviours(module), &(&1 in @oban_worker_behaviours)) or
       ({:__opts__, 0} in functions and
          Enum.any?(@worker_metadata_functions, &(&1 in functions)))
   end
@@ -109,7 +109,7 @@ defmodule Reacher.Filter.Oban do
   defp attached_hooks(analyzed_modules, ebin) do
     Enum.reduce(analyzed_modules, MapSet.new(), fn module, hooks ->
       module
-      |> definitions(ebin)
+      |> Reacher.DebugInfo.definitions(ebin)
       |> Enum.reduce(hooks, &collect_attached_hooks/2)
     end)
   end
@@ -128,33 +128,5 @@ defmodule Reacher.Filter.Oban do
 
       hooks
     end)
-  end
-
-  defp definitions(module, ebin) do
-    beam = Path.join(ebin, Atom.to_string(module) <> ".beam")
-
-    with {:ok, {^module, [debug_info: debug_info]}} <-
-           :beam_lib.chunks(String.to_charlist(beam), [:debug_info]),
-         {:debug_info_v1, :elixir_erl, data} <- debug_info,
-         {:ok, %{definitions: definitions}} <-
-           :elixir_erl.debug_info(:elixir_v1, module, data, []) do
-      definitions
-    else
-      _error -> []
-    end
-  end
-
-  defp functions(module) do
-    if Code.ensure_loaded?(module), do: module.__info__(:functions), else: []
-  rescue
-    _error -> []
-  end
-
-  defp behaviours(module) do
-    module.__info__(:attributes)
-    |> Keyword.get_values(:behaviour)
-    |> List.flatten()
-  rescue
-    _error -> []
   end
 end
