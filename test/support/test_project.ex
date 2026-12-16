@@ -8,6 +8,7 @@ defmodule Reacher.TestProject do
     Reacher,
     Reacher.Config,
     Reacher.Context,
+    Reacher.DebugInfo,
     Reacher.Filterer,
     Reacher.Filter.Absinthe,
     Reacher.Filter.CompilerTrace,

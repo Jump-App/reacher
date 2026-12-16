@@ -68,7 +68,7 @@ defmodule Reacher.Filter.Absinthe do
   defp find_batch_callbacks(analyzed_modules, ebin) do
     Enum.reduce(analyzed_modules, MapSet.new(), fn module, callbacks ->
       module
-      |> definitions(ebin)
+      |> Reacher.DebugInfo.definitions(ebin)
       |> Enum.reduce(callbacks, &collect_batch_callbacks/2)
     end)
   end
@@ -104,18 +104,4 @@ defmodule Reacher.Filter.Absinthe do
   end
 
   defp add_batch_callback(callbacks, _batcher), do: callbacks
-
-  defp definitions(module, ebin) do
-    beam = Path.join(ebin, Atom.to_string(module) <> ".beam")
-
-    with {:ok, {^module, [debug_info: debug_info]}} <-
-           :beam_lib.chunks(String.to_charlist(beam), [:debug_info]),
-         {:debug_info_v1, :elixir_erl, data} <- debug_info,
-         {:ok, %{definitions: definitions}} <-
-           :elixir_erl.debug_info(:elixir_v1, module, data, []) do
-      definitions
-    else
-      _error -> []
-    end
-  end
 end
