@@ -33,8 +33,4 @@ defmodule Reacher.Filter.Project do
         MapSet.member?(modules, module)
     end)
   end
-
-  def filter_excluded(candidates, config_path \\ ".reacher.exs") do
-    filter(candidates, nil, Reacher.Config.load(config_path))
-  end
 end
