@@ -1,8 +1,49 @@
 # Reacher
 
-Reacher reports public functions for which it cannot find a caller, which is considered dead code which should be avoided.
+Reacher finds public Elixir functions with no known callers, helping you identify dead code in Mix projects. It combines Erlang's `:xref` call graph with compiler traces, source analysis, and filters for common frameworks.
 
-Use it via a mix task:
+Treat findings as candidates for review: dynamically dispatched functions and public APIs called by other projects may still be in use. Reacher does not delete or modify your code.
+
+## Installation
+
+Requires Elixir 1.18 or later. See [version support](#elixir-version-support) for differences in detection.
+
+Add [Reacher](https://hex.pm/packages/reacher) to your dependencies in `mix.exs`:
+
+```elixir
+defp deps do
+  [
+    {:reacher, "~> 0.2.0", only: :dev, runtime: false}
+  ]
+end
+```
+
+For the most accurate results, enable the compiler tracer before the standard compilers. Keep any existing project options and compilers:
+
+```elixir
+def project do
+  [
+    # ...
+    compilers: if(Mix.env() == :dev, do: [:reacher] ++ Mix.compilers(), else: Mix.compilers())
+  ]
+end
+```
+
+The environment check matches the development-only dependency. If you also enable Reacher in `:test`, update both the dependency's `:only` option and this check.
+
+Fetch the dependency and recompile existing modules once to collect traces:
+
+```sh
+mix deps.get
+mix compile --force
+mix reacher
+```
+
+Without the compiler tracer, analysis still runs and falls back to scanning source files for literal calls. Functions called only at compile time may then be reported as unused.
+
+## Usage
+
+Run from the Mix project root:
 
 ```sh
 mix reacher
@@ -10,27 +51,53 @@ mix reacher MyApp.SomeModule
 mix reacher --format json
 ```
 
-The second form allows to only list functions defined in a certain module (although bear in mind that a full project analysis is required anyway; it's just a human convenience, not performance shortcut).
+Reacher compiles the project before analyzing it. Passing a module limits the reported findings, but still analyzes the full project.
 
-The JSON form prints an object with two sorted arrays: `unused` (the findings) and `unnecessary_skips` (exclusions that don't match any candidate, as in the console output). Entries in both have `module`, `function`, and `arity` fields; fields that a skip doesn't specify (e.g. everything but `module` for a whole-module skip) are `null`. The output is stable, so it can be diffed between revisions (for example in CI) to report added and removed findings.
+Example text output:
+
+```text
+MyApp.Legacy
+  old_export/1
+
+
+Found 1 unused function across 1 module.
+```
+
+The task exits with a non-zero status when it reports unused functions. Review each finding, then remove unused code or [exclude known entry points](#project-configuration).
+
+### JSON output
+
+`mix reacher --format json` prints an object with two sorted arrays:
+
+```json
+{
+  "unused": [
+    {"module": "MyApp.Legacy", "function": "old_export", "arity": 1}
+  ],
+  "unnecessary_skips": []
+}
+```
+
+`unnecessary_skips` contains configured exclusions that no longer match any candidate. Both arrays use `module`, `function`, and `arity` fields; fields an exclusion does not specify are `null`. Sorted entries make reports suitable for comparison between revisions. JSON output uses the same exit status as text output; unnecessary skips alone do not fail the task.
 
 ## Elixir version support
 
-Reacher is written for Elixir 1.20, but should generally work in Elixir 1.18 or later.
+Reacher targets Elixir 1.20 and supports Elixir 1.18 or later.
 
 Some detection relies on compiler metadata that only exists in newer versions:
 
 - **Elixir 1.20+**: a `defdelegate` with default arguments injected by a macro (e.g. inside `__using__/1`) is fully ignored. On earlier versions the compiler does not mark its lower-arity clauses as macro-generated, so those arities (e.g. `foo/1` for `defdelegate foo(a, b \\ 0)`) may be reported as unused.
 
-Future development would most likely generally target latest stable version and might drop support for older ones, if supporting them becomes too unwieldy.
+Future development targets the latest stable Elixir release; support for older versions may be dropped if maintaining it becomes impractical.
 
-## Sources
+## How it works
 
-Reacher mainly uses `:xref` in the compiled project to get a call graph. It also includes additional source recognizing some `Module.concat` call and a small compiler tracer to handle macros better.
+Reacher uses `:xref` on compiled BEAM files to build a call graph. Source analysis recognizes additional references, including some `Module.concat` calls, and a compiler tracer records references that static call analysis can miss.
 
-After the broad list of unused candidates is created, it employs a number of filters to handle more specific cases, when a function is actually used, even though `:xref` or others don't detect it.
+Filters then remove known entry points and callbacks from the unused candidates.
 
 The built-in filters include:
+
 - OTP (`handle_call`, `handle_info`, `handle_cast`, `init`, and others)
 - Phoenix (controller actions, routing helpers, LiveView callbacks)
 - Absinthe resolvers
@@ -47,7 +114,7 @@ You can also write your own project-specific filters (see below).
 
 ## Project configuration
 
-Reacher configuration lies in `.reacher.exs` file in the Mix project root:
+Create an optional `.reacher.exs` file in the Mix project root:
 
 ```elixir
 [
@@ -62,8 +129,10 @@ Reacher configuration lies in `.reacher.exs` file in the Mix project root:
 ]
 ```
 
-- `:filterers` – a list of custom project filterers, which gets appended after the built-in filterers
-- `:exclude` – list of elements to ignore. It might contain whole modules, a 2-element tuple with function name and arity (regardless the module) or a full MFA.
+- `:filterers` — custom filterer modules or `{module, options}` tuples, run after the built-in filters.
+- `:exclude` — whole modules, `{function, arity}` tuples matching any module, or `{module, function, arity}` tuples (MFAs).
+
+Unneeded exclusions appear as `Unnecessary skips` in the report, so you can remove stale entries as the code changes.
 
 ## Writing a custom filterer
 
@@ -104,25 +173,35 @@ The context exposes:
 
 ## Using in CI
 
-### Enabling compiler traces
-
-For the most accurate results, the analyzed project should compile with Reacher's compiler tracer enabled. Add the dependency and the `:reacher` compiler to the project's `mix.exs`:
-
-```elixir
-def project do
-  [
-    # ...
-    compilers: [:reacher] ++ Mix.compilers()
-  ]
-end
-```
-
-Without the compiler, the analysis still runs, but it has no trace data and falls back to scanning source files for literal calls, so functions that are only called at compile time may be reported as unused.
-
-### Failing the build
-
-`mix reacher` exits with a non-zero status when it reports any unused function, so a plain step is enough to gate a build:
+After setting up Elixir and Erlang and checking out your project, install dependencies and run Reacher. With the development-only dependency above, use `MIX_ENV=dev`:
 
 ```yaml
+- run: mix deps.get
+  env:
+    MIX_ENV: dev
 - run: mix reacher
+  env:
+    MIX_ENV: dev
 ```
+
+Any reported unused function fails the step. If CI restores build artifacts created without the compiler tracer, run `mix compile --force` once in the same environment to populate the trace manifest.
+
+## Contributing
+
+Bug reports and pull requests are welcome on [GitHub](https://github.com/Jump-App/reacher). For a false positive, include a minimal example, your Elixir and Erlang/OTP versions, and whether the compiler tracer is enabled.
+
+To work on Reacher locally:
+
+```sh
+git clone https://github.com/Jump-App/reacher.git
+cd reacher
+mix deps.get
+mix test --warnings-as-errors
+mix format --check-formatted
+```
+
+For changes to detection, add a regression test covering the affected call pattern. Tests live in both `test/` and `lib/`; `mix test` runs both. See the [changelog](CHANGELOG.md) for release history and unreleased changes.
+
+## License
+
+Reacher is released under the [MIT License](LICENSE).
