@@ -24,12 +24,21 @@ defmodule Reacher.Filter.Source do
     Mix.Project.config()
     |> Keyword.get(:elixirc_paths, ["lib"])
     |> Enum.flat_map(&source_files/1)
-    |> Enum.reduce(MapSet.new(), fn path, references ->
+    |> Enum.reduce(runtime_config_references(), fn path, references ->
       collect_compile_time_calls? =
         not MapSet.member?(compiler_traced_sources, Path.expand(path))
 
       references_in_file(path, references, collect_compile_time_calls?)
     end)
+  end
+
+  defp runtime_config_references do
+    with {:ok, source} <- File.read("config/runtime.exs"),
+         {:ok, ast} <- Code.string_to_quoted(source) do
+      collect_calls(ast, collect_aliases(ast, nil), nil, MapSet.new(), true)
+    else
+      _error -> MapSet.new()
+    end
   end
 
   defp source_files(path) do
