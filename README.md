@@ -36,6 +36,7 @@ The built-in filters include:
 - Absinthe resolvers
 - Ecto (default `changeset/2` used by `cast_assoc`/`cast_embed`/`cast_polymorphic_embed`, literal `with: {M, f, args}` callbacks, `Ecto.Type` callbacks, autogenerate MFAs)
 - Credo checks
+- Direct and piped calls in `config/runtime.exs`, including calls in environment-specific branches. Reacher parses the file without evaluating it.
 - Oban Pro callbacks
 - Protocol callbacks
 - Usages found via compiler traces

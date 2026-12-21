@@ -3,6 +3,45 @@ defmodule Reacher.Filter.SourceTest do
 
   import Reacher.TestProject, only: [in_project: 2, in_project: 3]
 
+  for traced? <- [false, true] do
+    test "recognizes calls in runtime.exs without evaluating it (compiler_trace: #{traced?})" do
+      in_project(
+        fn module ->
+          """
+          defmodule #{inspect(module)} do
+            def host, do: "localhost"
+            def port, do: 4000
+            def port(value), do: String.to_integer(value)
+            def unused, do: nil
+          end
+          """
+        end,
+        [compiler_trace: unquote(traced?)],
+        fn module ->
+          File.mkdir_p!("config")
+
+          File.write!("config/runtime.exs", """
+          import Config
+          alias #{inspect(module)}, as: Settings
+
+          raise "must not evaluate runtime.exs"
+          config :example, host: #{inspect(module)}.host()
+
+          if config_env() == :prod do
+            config :example, port: System.fetch_env!("PORT") |> Settings.port()
+          end
+          """)
+
+          unused = Reacher.analyze()
+          refute {module, :host, 0} in unused
+          refute {module, :port, 1} in unused
+          assert {module, :port, 0} in unused
+          assert {module, :unused, 0} in unused
+        end
+      )
+    end
+  end
+
   test "does not report calls evaluated while compiling module attributes" do
     in_project(
       fn module ->
